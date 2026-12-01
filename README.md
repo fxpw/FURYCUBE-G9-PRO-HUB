@@ -22,7 +22,7 @@ This is an **unofficial, experimental project**. Hardware results apply to the
 | DPI, sensor and power settings | Complete wired reads and a power timer write and restore were verified on hardware. |
 | Settings over 2.4 GHz | The HUB reads the profile, DPI, sensor, polling and button settings. Polling writes and restoration were verified on hardware. Power timers and debounce require USB. See [radio settings](docs/RADIO-SETTINGS.md). |
 | Custom OLED over USB | Images, numeric DPI and live clock and system widgets were verified on compatible firmware. |
-| Custom OLED over 2.4 GHz | Full-frame delivery was verified on OL9 with active profile 1. See the [firmware candidate matrix](docs/RF-CANDIDATE-MATRIX.md). |
+| Custom OLED over 2.4 GHz | A full frame was visible and acknowledged on the release OLE image with active profile 1. |
 | PC-side last-frame resume | The HUB caches the last submitted frame with a checksum. A static frame was restored after switching the mouse off and back to 2.4 GHz with the same receiver. |
 | Macro editor | Local authoring, recording and JSON import/export. Uploading new macros to the mouse is unfinished. |
 | Firmware recovery | The HUB saves configuration backups. A complete firmware dump and independent recovery path remain unverified. |
@@ -86,22 +86,24 @@ the workflow publishes the ZIP and its SHA-256 file under **Assets**.
 
 ## OLED firmware availability
 
-The Windows ZIP includes the desktop HUB, input checker and OLED firmware
-preparer. Custom OLED uploads on stock firmware `1.08` are unavailable. USB
-uploads require OL4 or a compatible later build. 2.4 GHz uploads require
-OL9, OLA, OLB, OLD or OLE, the qualified receiver and active profile 1.
+The Windows ZIP includes the desktop HUB, input checker and the **OLE**
+firmware preparer. OLE supports custom OLED uploads over USB and 2.4 GHz.
+For 2.4 GHz, use active profile 1 and a compatible G9 PRO receiver.
 
-Run `Prepare-OLED-Firmware.cmd` from the extracted Windows release. Select **OL4**
-for USB or **OLE** for USB and 2.4 GHz. The tool retrieves the exact official
-FURYCUBE 1.08 package, verifies it, and creates the disabled candidate, its
-required `hidapi.dll` and a report locally. The patches and extractor are
-already in the release. [Preparation guide](docs/FIRMWARE.md#prepare-ol4-or-ole-from-the-windows-release)
+Run `Prepare-OLED-Firmware.cmd` from the extracted Windows release. It verifies
+the official FURYCUBE 1.08 package and prepares OLE locally, with the updater
+disabled. The patch and extractor are included in the ZIP.
+[Preparation guide](docs/FIRMWARE.md#prepare-ole-from-the-windows-release)
 
-The distributed OLE patch uses a neutral battery screen. Its firmware and
-updater transfer passed emulator checks. Earlier OLE tests on the development
-mouse used a different embedded screen. A complete firmware backup and
-independent recovery procedure remain unverified.
-[OLE tests](docs/OL9-CARRIER.md#ole-delta-replay) · [Recovery status](docs/RECOVERY.md)
+If the HUB reports `Unqualified receiver feature capacity`, run
+`bin\G9Device.exe caps --pid fa60` with the receiver plugged in. The supported
+receiver exposes `VID=1d57 PID=fa60 featureBytes=134`. A different report size
+requires separate receiver qualification. You can still use OLE over USB.
+
+The release OLE image uses a neutral battery screen. On the development G9 PRO,
+the 34-block USB update completed and a full OLED frame was visible over each
+connection. Independent recovery from an unbootable mouse remains unverified.
+[Release OLE verification](docs/FIRMWARE.md#release-ole-verification) · [Recovery status](docs/RECOVERY.md)
 
 ## Build from source
 

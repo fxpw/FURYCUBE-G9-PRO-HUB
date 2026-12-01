@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('OL4', 'OLE')][string]$Variant,
+    [ValidateSet('OLE')][string]$Variant = 'OLE',
     [string]$OfficialArchive,
     [string]$OutputDirectory
 )
@@ -56,16 +56,6 @@ function Write-OleCandidate([string]$Updater, [string]$Destination) {
     } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Destination 'patch-report.json') -Encoding UTF8
 }
 
-if (!$Variant) {
-    Write-Host '1. Prepare OL4 for USB OLED'
-    Write-Host '2. Prepare OLE for USB and 2.4 GHz OLED'
-    switch (Read-Host 'Choose 1 or 2 (Enter cancels)') {
-        '1' { $Variant = 'OL4' }
-        '2' { $Variant = 'OLE' }
-        default { return }
-    }
-}
-
 $unrar = Join-Path $PSScriptRoot 'bin\UnRAR.exe'
 Assert-Sha256 $unrar $unrarHash
 if (!$OutputDirectory) { $OutputDirectory = Join-Path $PSScriptRoot 'patch-output' }
@@ -94,22 +84,9 @@ try {
     $dll = Join-Path $working 'hidapi.dll'
     Assert-Sha256 $oem $updaterHash
     Assert-Sha256 $dll $hidapiHash
-    if ($Variant -eq 'OL4') {
-        $input = Join-Path $working 'evidence\firmware-readonly'
-        [void][IO.Directory]::CreateDirectory($input)
-        Move-Item -LiteralPath $oem -Destination $input
-        $hub = Join-Path $PSScriptRoot 'bin\FURYCUBE-G9-PRO-HUB.exe'
-        $proc = Start-Process -FilePath $hub -WorkingDirectory $working -ArgumentList @('--prepare-ol4', ('"' + $working + '"')) -WindowStyle Hidden -Wait -PassThru
-        if ($proc.ExitCode -ne 0) { throw "The HUB could not prepare OL4 (exit $($proc.ExitCode))." }
-        $products = @(Get-ChildItem -LiteralPath (Join-Path $working 'patch-output') -Directory -Filter '*-OL4-*')
-        if ($products.Count -ne 1) { throw 'Expected exactly one validated OL4 preparation result.' }
-        $prepared = $products[0].FullName
-        Rename-Item -LiteralPath (Join-Path $prepared 'ol4-patch-report.json') -NewName 'patch-report.json'
-    } else {
-        $prepared = Join-Path $working 'prepared'
-        [void][IO.Directory]::CreateDirectory($prepared)
-        Write-OleCandidate $oem $prepared
-    }
+    $prepared = Join-Path $working 'prepared'
+    [void][IO.Directory]::CreateDirectory($prepared)
+    Write-OleCandidate $oem $prepared
     Copy-Item -LiteralPath $dll -Destination $prepared
     $destination = Join-Path $outputRoot ($Variant + '-' + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ') + '-' + $id)
     Move-Item -LiteralPath $prepared -Destination $destination

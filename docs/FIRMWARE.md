@@ -1,6 +1,6 @@
 # Firmware research and preparation
 
-**Current post-reboot validation:** the installed 708-byte EP2-guard OL4 passed
+**November 2026 OL4 validation:** the installed 708-byte EP2-guard OL4 passed
 normal-input checks after one short command, a full initialized frame, opening
 the HUB, a timed ten-second live stream and stopping it. The owner confirmed
 simultaneous input and updating widgets; passive G9 events independently confirm
@@ -10,8 +10,8 @@ session; its persistent cause is not fully isolated. The positioned 84×20 PNG a
 (18,4) was also visibly confirmed with cursor/clicks working. The final receiver
 test passed for movement, left/right clicks and the assigned key. The owner saw
 the stock screen after changing from cable to radio, so cross-mode image
-retention is unsupported; the exact reset trigger is not proven. Source
-publication/CI remain unfinished.
+retention was unverified on that build. The release preparation instructions
+below cover OLE.
 
 Updated: 2026-11-16. **Owner-authorized experiments have installed NoWait,
 OL3 and OL4 on the development mouse.** Ordinary OLED-button key
@@ -87,26 +87,24 @@ CRC16/CMS блока:   53 AA -> 34 33, смещение 0xA216
 
 ## Подготовка прошивки
 
-### Prepare OL4 or OLE from the Windows release
+### Prepare OLE from the Windows release
 
-Extract the complete Windows ZIP and run `Prepare-OLED-Firmware.cmd`. Choose
-`OL4` for wired OLED or `OLE` for wired and 2.4 GHz OLED. The preparer downloads
-the exact FURYCUBE 1.08 RAR and checks its SHA-256 before extraction.
-The installed mouse and receiver are not accessed.
+Extract the complete Windows ZIP and run `Prepare-OLED-Firmware.cmd` to prepare
+OLE for wired and 2.4 GHz OLED. The preparer downloads the exact FURYCUBE 1.08
+RAR and checks its SHA-256 before extraction. Preparation runs offline from the
+mouse and receiver and leaves the generated updater disabled.
 [Official FURYCUBE download page](https://www.furycube.com/pages/g9-pro)
 
 You can also use an existing copy of the exact RAR.
 
 ```powershell
-.\Prepare-OLED-Firmware.cmd -Variant OLE -OfficialArchive 'C:\Downloads\G9_PRO_BT_Ver1.08_Upgrade_20251028.rar'
+.\Prepare-OLED-Firmware.ps1 -OfficialArchive 'C:\Downloads\G9_PRO_BT_Ver1.08_Upgrade_20251028.rar'
 ```
 
-Look in `patch-output/<variant>-<timestamp>-<id>/` for the disabled candidate,
-`hidapi.dll` and `patch-report.json`. The output is for evaluation. The OLE
-candidate with the neutral battery screen was verified in the emulator,
-including the 34-block USB updater transfer. A known-correct archive hash and
-successful emulation do not establish that the mouse can be recovered after
-a failed flash. [Recovery status](RECOVERY.md)
+Look in `patch-output/OLE-<timestamp>-<id>/` for the disabled candidate,
+`hidapi.dll` and `patch-report.json`. Use the wired mouse connection for the
+updater. Independent recovery from an unbootable mouse remains unverified.
+[Recovery status](RECOVERY.md)
 
 The original updater and companion DLL come directly from FURYCUBE.
 UnRAR by Alexander Roshal is bundled under its freeware license in
@@ -120,7 +118,18 @@ pass the three files to `tools/emulate_oled_delta.py --radio-retry`. Run
 generator takes the original `Update.exe`, the verified `.exe.disabled`
 candidate and the output path. See the [embedded OLED build prerequisites](EMBEDDED-OLED.md#offline-build-and-checks).
 
-### Prepare an OL4 candidate
+### Release OLE verification
+
+On 2026-12-01, the release candidate with the neutral battery screen
+(`d4b8575f7efc58fd519890c232619b1c12ea036c59d0e2206ea3505dd71bebf9`)
+completed 34/34 USB updater blocks on the development G9 PRO. The owner saw
+the uploaded full OLED frame over USB and again over 2.4 GHz. The receiver
+returned a matching framebuffer acknowledgement over 2.4 GHz with profile 1
+active. Passive input checks passed 9/9 on each connection. All five profiles
+matched the saved settings and key assignments after restoring the screen-button
+key. This run verified full-frame uploads and input after the upload.
+
+### Historical OL4 development procedure
 
 From the [official G9 PRO downloads](https://www.furycube.com/pages/g9-pro),
 get `G9_PRO_BT_Ver1.08_Upgrade_20251028.rar`. Extract its `Update.exe` and

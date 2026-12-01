@@ -84,7 +84,7 @@ jobs:
           cat > release-notes.md <<'EOF'
           Portable FURYCUBE G9 PRO HUB for Windows 10/11 x64. Download and extract the ZIP, then run `Run-Hub.cmd`. The app uses .NET Framework and Microsoft Edge WebView2 Runtime.
 
-          The ZIP includes the OLED firmware preparation tool. Run `Prepare-OLED-Firmware.cmd` to prepare OL4 or OLE from the official FURYCUBE 1.08 package. Preparation uses the bundled patch and extractor, and leaves the updater disabled. See [OLED firmware availability](https://github.com/fxpw/FURYCUBE-G9-PRO-HUB#oled-firmware-availability).
+          Run `Prepare-OLED-Firmware.cmd` to prepare OLE for custom OLED over USB and 2.4 GHz. The tool uses the official FURYCUBE 1.08 package and the bundled patch and extractor. The generated updater is disabled. See [OLED firmware availability](https://github.com/fxpw/FURYCUBE-G9-PRO-HUB#oled-firmware-availability).
           EOF
           gh release create "$RELEASE_TAG" "$archive" "$archive.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "FURYCUBE G9 PRO HUB $RELEASE_TAG" \
