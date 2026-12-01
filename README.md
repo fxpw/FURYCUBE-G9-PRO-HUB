@@ -46,7 +46,8 @@ started the local build in the tray, read the active profile over 2.4 GHz
 and restored the saved static frame with confirmation from the mouse.
 An actual Windows sign-in remains to be checked. The repository includes
 the OLE source and offline validation tools. The locally built updater
-and embedded layout are kept with the private hardware test materials.
+with the development mouse's personal layout stays with the hardware test
+materials. The Windows release can prepare a neutral OLE candidate locally.
 
 ## Quick input check
 
@@ -85,17 +86,22 @@ the workflow publishes the ZIP and its SHA-256 file under **Assets**.
 
 ## OLED firmware availability
 
-The Windows ZIP contains the desktop HUB and input checker. Custom OLED uploads
-on stock firmware `1.08` are unavailable. USB uploads require OL4 or a compatible
-later build. 2.4 GHz uploads require OL9, OLA, OLB, OLD or OLE and active profile 1.
+The Windows ZIP includes the desktop HUB, input checker and OLED firmware
+preparer. Custom OLED uploads on stock firmware `1.08` are unavailable. USB
+uploads require OL4 or a compatible later build. 2.4 GHz uploads require
+OL9, OLA, OLB, OLD or OLE, the qualified receiver and active profile 1.
 
-An OL4 candidate can be prepared from the supported official `Update.exe`.
-See [prepare an OL4 candidate](docs/FIRMWARE.md#prepare-an-ol4-candidate) for
-the source archive, SHA-256 and exact command. OLE source and offline tests are
-available in [the radio OLED investigation](docs/OL9-CARRIER.md#ole-delta-replay).
-Compiled OL4 and OLE updaters are unpublished. A complete firmware backup
-and independent recovery procedure remain unverified, so there is no supported
-flashing procedure for stock devices. See [recovery status](docs/RECOVERY.md).
+Run `Prepare-OLED-Firmware.cmd` from the extracted Windows release. Select **OL4**
+for USB or **OLE** for USB and 2.4 GHz. The tool retrieves the exact official
+FURYCUBE 1.08 package, verifies it, and creates the disabled candidate, its
+required `hidapi.dll` and a report locally. The patches and extractor are
+already in the release. [Preparation guide](docs/FIRMWARE.md#prepare-ol4-or-ole-from-the-windows-release)
+
+The distributed OLE patch uses a neutral battery screen. Its firmware and
+updater transfer passed emulator checks. Earlier OLE tests on the development
+mouse used a different embedded screen. A complete firmware backup and
+independent recovery procedure remain unverified.
+[OLE tests](docs/OL9-CARRIER.md#ole-delta-replay) · [Recovery status](docs/RECOVERY.md)
 
 ## Build from source
 

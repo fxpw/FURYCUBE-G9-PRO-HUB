@@ -28,6 +28,9 @@ jobs:
       - name: Build production Vue interface and Windows host
         shell: powershell
         run: .\tools\build-vue-hub.ps1
+      - name: Restore the RAR extractor for OLED firmware preparation
+        shell: powershell
+        run: .\tools\restore-unrar.ps1
       - name: Package own applications
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -40,12 +43,17 @@ jobs:
             bin/Microsoft.Web.WebView2.WinForms.dll
             bin/WebView2Loader.dll
             bin/WebView2-LICENSE.txt
+            bin/UnRAR.exe
+            bin/UnRAR-LICENSE.txt
             frontend/dist/
             Run-Hub.cmd
+            Prepare-OLED-Firmware.cmd
+            Prepare-OLED-Firmware.ps1
             README.md
             PLAN.md
             docs/
             examples/
             firmware/OLED-PROTOCOL.md
+            firmware/g9_ole.release.json
             LICENSE
           if-no-files-found: error

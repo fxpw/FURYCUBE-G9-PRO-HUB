@@ -87,6 +87,39 @@ CRC16/CMS блока:   53 AA -> 34 33, смещение 0xA216
 
 ## Подготовка прошивки
 
+### Prepare OL4 or OLE from the Windows release
+
+Extract the complete Windows ZIP and run `Prepare-OLED-Firmware.cmd`. Choose
+`OL4` for wired OLED or `OLE` for wired and 2.4 GHz OLED. The preparer downloads
+the exact FURYCUBE 1.08 RAR and checks its SHA-256 before extraction.
+The installed mouse and receiver are not accessed.
+[Official FURYCUBE download page](https://www.furycube.com/pages/g9-pro)
+
+You can also use an existing copy of the exact RAR.
+
+```powershell
+.\Prepare-OLED-Firmware.cmd -Variant OLE -OfficialArchive 'C:\Downloads\G9_PRO_BT_Ver1.08_Upgrade_20251028.rar'
+```
+
+Look in `patch-output/<variant>-<timestamp>-<id>/` for the disabled candidate,
+`hidapi.dll` and `patch-report.json`. The output is for evaluation. The OLE
+candidate with the neutral battery screen was verified in the emulator,
+including the 34-block USB updater transfer. A known-correct archive hash and
+successful emulation do not establish that the mouse can be recovered after
+a failed flash. [Recovery status](RECOVERY.md)
+
+The original updater and companion DLL come directly from FURYCUBE.
+UnRAR by Alexander Roshal is bundled under its freeware license in
+`bin/UnRAR-LICENSE.txt`. [RARLAB download](https://www.rarlab.com/rar_add.htm)
+
+The OLE patch can be reproduced locally with the existing WSL and Python
+research setup. First create the release fixtures with
+`python tools/make_ole_release_recipe.py --fixtures <new-directory>`, then
+pass the three files to `tools/emulate_oled_delta.py --radio-retry`. Run
+`tools/package_embedded_oled.py` on the generated candidate BIN. The recipe
+generator takes the original `Update.exe`, the verified `.exe.disabled`
+candidate and the output path. See the [embedded OLED build prerequisites](EMBEDDED-OLED.md#offline-build-and-checks).
+
 ### Prepare an OL4 candidate
 
 From the [official G9 PRO downloads](https://www.furycube.com/pages/g9-pro),
@@ -103,7 +136,7 @@ Get-FileHash -Algorithm SHA256 .\evidence\firmware-readonly\oem\Update.exe
 ```
 
 Look under `patch-output/<timestamp>-OL4-<id>/` for the
-`FURYCUBE-G9-PRO-OL4-candidate.exe.disabled` file and `patch-report.json`.
+`FURYCUBE-G9-PRO-OL4-candidate.exe.disabled` file and `ol4-patch-report.json`.
 The preparation command checks the input and candidate hashes and leaves the
 updater disabled for offline review. A matching updater hash identifies the
 source file. Hardware compatibility and [independent recovery](RECOVERY.md)
