@@ -2,10 +2,11 @@
 param(
     [ValidateSet('OL4', 'OLE')][string]$Variant,
     [string]$OfficialArchive,
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot 'patch-output')
+    [string]$OutputDirectory
 )
 
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 $sourceUrl = 'https://cdn.shopify.com/s/files/1/0874/8626/7680/files/G9_PRO_BT_Ver1.08_Upgrade_20251028.rar?v=1761645462'
 $archiveHash = '4FBF70483A4C14E64850978C5741AE5CABCDD34844764DCA48A840645B380D40'
 $updaterHash = '558031DE581D5BA2317ABD367C793776DEF812F4EC7EFF6CFF86850658748BE4'
@@ -67,6 +68,7 @@ if (!$Variant) {
 
 $unrar = Join-Path $PSScriptRoot 'bin\UnRAR.exe'
 Assert-Sha256 $unrar $unrarHash
+if (!$OutputDirectory) { $OutputDirectory = Join-Path $PSScriptRoot 'patch-output' }
 [void][IO.Directory]::CreateDirectory($OutputDirectory)
 $outputRoot = (Resolve-Path -LiteralPath $OutputDirectory).ProviderPath
 $id = [Guid]::NewGuid().ToString('N').Substring(0, 10)
