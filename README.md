@@ -5,6 +5,8 @@ Vue 3 + TypeScript interface and a C# Windows HID backend. Configure buttons,
 DPI and power settings, design OLED layouts, and manage local profiles and macros.
 The interface supports **Russian and English**.
 
+**[Download the Windows x64 build](https://github.com/fxpw/FURYCUBE-G9-PRO-HUB/releases)** · [OLED firmware availability](#oled-firmware-availability)
+
 ![Button assignments in the Vue interface](docs/images/hub-vue-en.png)
 
 *Screenshots show the English Vue interface with sample data.*
@@ -66,7 +68,36 @@ to choose a new location. Input checks passed 9/9 over USB on the OLE
 development mouse. Earlier USB and receiver checks are recorded in the
 [hardware test plan](PLAN.md).
 
-## Build and run
+## Run the Windows release
+
+1. Open [Releases](https://github.com/fxpw/FURYCUBE-G9-PRO-HUB/releases) and download the Windows x64 ZIP under **Assets**.
+2. Extract the entire ZIP into one folder and run `Run-Hub.cmd`.
+3. If WebView2 is missing, install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+
+The portable ZIP runs on Windows 10/11 x64 with .NET Framework and WebView2.
+Node.js and the vendor's HUB are optional for release users. Keep `bin` and
+`frontend/dist` together with the launcher.
+
+Maintainers can create a release from [Actions → Publish Windows release](https://github.com/fxpw/FURYCUBE-G9-PRO-HUB/actions/workflows/release-windows.yml).
+Select **Run workflow**, enter a new tag such as `v0.1.0-preview.1`, and choose
+whether to mark it as a pre-release. After the Windows build and checks pass,
+the workflow publishes the ZIP and its SHA-256 file under **Assets**.
+
+## OLED firmware availability
+
+The Windows ZIP contains the desktop HUB and input checker. Custom OLED uploads
+on stock firmware `1.08` are unavailable. USB uploads require OL4 or a compatible
+later build. 2.4 GHz uploads require OL9, OLA, OLB, OLD or OLE and active profile 1.
+
+An OL4 candidate can be prepared from the supported official `Update.exe`.
+See [prepare an OL4 candidate](docs/FIRMWARE.md#prepare-an-ol4-candidate) for
+the source archive, SHA-256 and exact command. OLE source and offline tests are
+available in [the radio OLED investigation](docs/OL9-CARRIER.md#ole-delta-replay).
+Compiled OL4 and OLE updaters are unpublished. A complete firmware backup
+and independent recovery procedure remain unverified, so there is no supported
+flashing procedure for stock devices. See [recovery status](docs/RECOVERY.md).
+
+## Build from source
 
 Requirements: Windows 10/11 x64, .NET Framework 4.x, Microsoft Edge WebView2
 Runtime, **Node.js 22** and npm. Node.js is needed to build the frontend; the

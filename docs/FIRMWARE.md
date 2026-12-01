@@ -87,6 +87,30 @@ CRC16/CMS блока:   53 AA -> 34 33, смещение 0xA216
 
 ## Подготовка прошивки
 
+### Prepare an OL4 candidate
+
+From the [official G9 PRO downloads](https://www.furycube.com/pages/g9-pro),
+get `G9_PRO_BT_Ver1.08_Upgrade_20251028.rar`. Extract its `Update.exe` and
+place it under `evidence/firmware-readonly/oem/Update.exe` in the extracted HUB
+folder or source checkout. The SHA-256 of that file must be
+`558031de581d5ba2317abd367c793776def812f4ec7eff6cff86850658748be4`.
+
+From the HUB root in PowerShell, with the Windows build already available:
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\evidence\firmware-readonly\oem\Update.exe
+& .\bin\FURYCUBE-G9-PRO-HUB.exe --prepare-ol4 (Get-Location).Path
+```
+
+Look under `patch-output/<timestamp>-OL4-<id>/` for the
+`FURYCUBE-G9-PRO-OL4-candidate.exe.disabled` file and `patch-report.json`.
+The preparation command checks the input and candidate hashes and leaves the
+updater disabled for offline review. A matching updater hash identifies the
+source file. Hardware compatibility and [independent recovery](RECOVERY.md)
+require separate verification.
+
+### Проверки исходного обновлятора
+
 Исходные программы и прошивки производителя **не включены в репозиторий**.
 Скачивать их нужно с [официальной страницы G9 PRO](https://www.furycube.com/pages/g9-pro).
 Поддерживаемый вход: архив `G9_PRO_BT_Ver1.08_Upgrade_20251028.rar`, официальный

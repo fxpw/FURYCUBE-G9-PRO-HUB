@@ -1,0 +1,90 @@
+name: Publish Windows release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (for example v0.1.0 or v0.1.0-preview.1)
+        required: true
+        type: string
+      prerelease:
+        description: Mark the release as a pre-release
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate release tag
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9]+([.-][A-Za-z0-9]+)*)?$ ]]; then
+            echo "::error::Use a version tag such as v0.1.0 or v0.1.0-preview.1."
+            exit 1
+          fi
+
+  build:
+    needs: validate
+    uses: ./.github/workflows/windows.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      PRERELEASE: ${{ inputs.prerelease }}
+      PACKAGE_NAME: FURYCUBE-G9-PRO-HUB-Windows-x64
+    steps:
+      - name: Download and package the tested Windows build
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$PACKAGE_NAME" --dir package
+          for file in Run-Hub.cmd LICENSE bin/FURYCUBE-G9-PRO-HUB.exe bin/G9Device.exe \
+            bin/G9InputCheck.exe bin/Microsoft.Web.WebView2.Core.dll bin/Microsoft.Web.WebView2.WinForms.dll \
+            bin/WebView2Loader.dll bin/WebView2-LICENSE.txt frontend/dist/index.html; do
+            test -s "package/$file" || { echo "::error::Missing package file: $file"; exit 1; }
+          done
+          test -n "$(find package/frontend/dist/assets -type f -name '*.js' -print -quit)"
+          test -n "$(find package/frontend/dist/assets -type f -name '*.css' -print -quit)"
+          archive="$PACKAGE_NAME-$RELEASE_TAG.zip"
+          (cd package && zip -qr "../$archive" .)
+          sha256sum "$archive" > "$archive.sha256"
+
+      - name: Publish release with ZIP and SHA-256
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::A release for $RELEASE_TAG already exists."
+            exit 1
+          fi
+          # A new tag must point to the commit that produced the downloaded artifact.
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" --method POST \
+              -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA" >/dev/null; then
+            tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)
+            if [[ "$tag_sha" != "$GITHUB_SHA" ]]; then
+              echo "::error::The tag points to a different commit."
+              exit 1
+            fi
+          fi
+          archive="$PACKAGE_NAME-$RELEASE_TAG.zip"
+          flags=()
+          if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
+          cat > release-notes.md <<'EOF'
+          Portable FURYCUBE G9 PRO HUB for Windows 10/11 x64. Download and extract the ZIP, then run `Run-Hub.cmd`. The app uses .NET Framework and Microsoft Edge WebView2 Runtime.
+
+          This release contains the desktop HUB and input checker. Custom OLED uploads still require compatible firmware. See [OLED firmware availability](https://github.com/fxpw/FURYCUBE-G9-PRO-HUB#oled-firmware-availability).
+          EOF
+          gh release create "$RELEASE_TAG" "$archive" "$archive.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "FURYCUBE G9 PRO HUB $RELEASE_TAG" \
+            --notes-file release-notes.md "${flags[@]}"
