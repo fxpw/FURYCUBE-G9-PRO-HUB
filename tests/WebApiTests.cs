@@ -47,6 +47,12 @@ internal static class WebApiTests {
     static void Commands() {
         Check(G9WebApi.Assign(Payload("profile",1,"index",3,"actionId","keyboard"))=="assign --profile 1 --index 3 --function 11 --param1 00 --param2 27","ordinary key command exact and bounded");
         Check(G9WebApi.Assign(Payload("profile",5,"index",17,"actionId","macro","param1",0,"param2",32)).EndsWith("--function 12 --param1 00 --param2 20"),"macro selector represented as validated byte");
+        var first=Payload("index",3,"actionId","keyboard");
+        var second=Payload("index",6,"actionId","left");
+        var batch=Parse(Request("batch:1","device.assignBatch",Payload("profile",2,"changes",new[]{first,second})));
+        Check(G9WebApi.AssignBatch(batch.Payload)=="assign-batch --profile 2 --binding 3:11:00:27 --binding 6:02:00:00","all assignments use one native command for the requested profile");
+        Reject(delegate{G9WebApi.AssignBatch(Payload("profile",2,"changes",new object[]{first,first}));},"duplicate button rejected before constructing batch command");
+        Reject(delegate{G9WebApi.AssignBatch(Payload("profile",2,"changes",new object[]{first,Payload("index",7,"actionId","macro","param2",0)}));},"invalid second row rejects entire batch");
         foreach(var action in BindingCatalog.Actions) {
             string command=G9WebApi.Assign(Payload("profile",1,"index",3,"actionId",action.Id));
             Check(command.Contains("--function "+action.Function.ToString("x2")),"catalog action remains available: "+action.Id);

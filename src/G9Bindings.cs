@@ -37,6 +37,20 @@ namespace Furycube.G9.Bindings {
         public override string ToString() { return Name; }
     }
 
+    internal struct ButtonAssignment {
+        internal readonly int Index;
+        internal readonly byte Function, Param1, Param2;
+
+        internal ButtonAssignment(int index, byte function, byte param1, byte param2) {
+            if (index < 0 || index >= BindingCatalog.Buttons.Count) throw new ArgumentOutOfRangeException("index");
+            BindingCatalog.Validate(function, param1, param2);
+            Index = index;
+            Function = function;
+            Param1 = param1;
+            Param2 = param2;
+        }
+    }
+
     public static class BindingCatalog {
         // Triplets are transcribed from the original x86 serializer table at VA46D618
         // (20-byte records), with labels resolved through the original menu handler.
@@ -164,9 +178,20 @@ namespace Furycube.G9.Bindings {
             return WithAssignment(keymap, index, function, param1, param2, 1);
         }
         public static byte[] WithAssignment(byte[] keymap, int index, byte function, byte param1, byte param2, int expectedProfile) {
-            if (index < 0 || index >= 18) throw new ArgumentOutOfRangeException("index"); Validate(function, param1, param2);
-            byte[] result = DecodeKeys(keymap, expectedProfile); int offset = 3 + index * 3;
-            result[offset] = function; result[offset + 1] = param1; result[offset + 2] = param2;
+            return WithAssignments(keymap, new[] { new ButtonAssignment(index, function, param1, param2) }, expectedProfile);
+        }
+        internal static byte[] WithAssignments(byte[] keymap, IList<ButtonAssignment> assignments, int expectedProfile) {
+            if (assignments.Count < 1 || assignments.Count > buttons.Count) throw new InvalidDataException("Invalid assignment count");
+            byte[] result = DecodeKeys(keymap, expectedProfile);
+            var seen = new HashSet<int>();
+            foreach (var assignment in assignments) {
+                if (!seen.Add(assignment.Index)) throw new InvalidDataException("Duplicate button assignment");
+                Validate(assignment.Function, assignment.Param1, assignment.Param2);
+                int offset = 3 + assignment.Index * 3;
+                result[offset] = assignment.Function;
+                result[offset + 1] = assignment.Param1;
+                result[offset + 2] = assignment.Param2;
+            }
             int sum = 0; for (int i = 3; i < 57; i++) sum += result[i]; result[57] = (byte)(sum >> 8); result[58] = (byte)sum;
             EnsureLeftClick(result, expectedProfile); return result;
         }

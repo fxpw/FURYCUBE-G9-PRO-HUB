@@ -101,8 +101,11 @@ receiver exposes `VID=1d57 PID=fa60 featureBytes=134`. A different report size
 requires separate receiver qualification. You can still use OLE over USB.
 
 The release OLE image uses a neutral battery screen. On the development G9 PRO,
-the 34-block USB update completed and a full OLED frame was visible over each
-connection. Independent recovery from an unbootable mouse remains unverified.
+the 34-block USB update completed. Full-frame OLED uploads were verified over
+USB and 2.4 GHz on the previous OLE build. The current OLE fixes missed button
+releases when scrolling is mapped to a click. Input tests over both connections
+recorded 259 complete clicks with no stuck button. Independent recovery from an
+unbootable mouse remains unverified.
 [Release OLE verification](docs/FIRMWARE.md#release-ole-verification) · [Recovery status](docs/RECOVERY.md)
 
 ## Build from source
@@ -129,16 +132,19 @@ this HUB to avoid overwriting changes with an older profile.
 
 ## Button assignments
 
-Open **Button assignments**, use **Find mouse** if a fresh read is needed, and
-select a button on the diagram or in the list. Choose an action, keyboard key,
-modifiers or an existing onboard macro slot, then click **Apply**.
+Open **Button assignments** and use **Find mouse** if a fresh read is needed.
+Choose the active onboard profile and select a button on the diagram or in the
+list. Choose actions, keys, modifiers or existing onboard macro slots for as
+many buttons as needed. Click **Apply** to save all pending changes for the
+active profile together. Drafts for other profiles remain available while the
+HUB is open.
 
 The catalog includes mouse clicks and scrolling, DPI actions, keyboard shortcuts,
 media controls, browser actions, application shortcuts and profile actions. The
 sixth button is the small OLED screen on the mouse.
 
-Only the chosen assignment changes. Writes preserve the other entries, check the
-active profile, create a backup and read the result back. At least one main
+One write updates the chosen assignments. It preserves the other entries, checks
+the active profile, creates a backup and reads the result back. At least one main
 physical button must retain left click. Stored assignments work without the HUB;
 PC-driven widgets require it to remain running.
 

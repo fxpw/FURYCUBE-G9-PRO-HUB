@@ -516,6 +516,13 @@ internal static class G9DeviceProgram {
         if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) text = text.Substring(2);
         byte value; if (!byte.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value)) throw new ArgumentException("Invalid hexadecimal binding byte"); return value;
     }
+    static ButtonAssignment ParseAssignment(string text) {
+        string[] fields=text.Split(':');
+        int index;
+        if(fields.Length!=4||!Int32.TryParse(fields[0],NumberStyles.None,CultureInfo.InvariantCulture,out index))
+            throw new ArgumentException("Binding must be index:function:param1:param2 with hexadecimal assignment bytes");
+        return new ButtonAssignment(index,HexByte(fields[1]),HexByte(fields[2]),HexByte(fields[3]));
+    }
     static void PrintMapping(byte[] keymap,int profile) {
         var rows = new List<object>();
         foreach (var button in BindingCatalog.Buttons) {
@@ -535,12 +542,13 @@ internal static class G9DeviceProgram {
     static int Main(string[] args) {
         Console.OutputEncoding = new UTF8Encoding(false);
         try {
-            if (args.Length == 0) { Console.WriteLine("G9Device mapping [--active|--profile1..5] | assign --profile N --index N --function HEX --param1 HEX --param2 HEX | settings-read [--profile N] | settings-set --field ID --value VALUE [--profile N] | profile-restore --file <settings snapshot.json> | inspect | profile | firmware | zero | backup | restore <backup.bin> | oled-caps | oled-status | oled-frame --file <480-byte-frame.bin> | oled-delta --pid fa60 --expected-path <path> --base <visible-frame.bin> --file <new-frame.bin> | oled-stream | caps [--pid2148|fa60] [--backup-dir path]"); return 2; }
+            if (args.Length == 0) { Console.WriteLine("G9Device mapping [--active|--profile1..5] | assign --profile N --index N --function HEX --param1 HEX --param2 HEX | assign-batch --profile N --binding INDEX:HEX:HEX:HEX [...] | settings-read [--profile N] | settings-set --field ID --value VALUE [--profile N] | profile-restore --file <settings snapshot.json> | inspect | profile | firmware | zero | backup | restore <backup.bin> | oled-caps | oled-status | oled-frame --file <480-byte-frame.bin> | oled-delta --pid fa60 --expected-path <path> --base <visible-frame.bin> --file <new-frame.bin> | oled-stream | caps [--pid2148|fa60] [--backup-dir path]"); return 2; }
             string command = args[0];
-            if (command != "inspect" && command != "mapping" && command != "profile" && command != "profile-restore" && command != "firmware" && command != "zero" && command != "backup" && command != "restore" && command != "assign" && command != "settings-read" && command != "settings-set" && command != "oled-caps" && command != "oled-status" && command != "oled-frame" && command != "oled-delta" && command != "oled-stream" && command != "ol6-radio-frame" && command != "caps") throw new ArgumentException("Unknown command");
+            if (command != "inspect" && command != "mapping" && command != "profile" && command != "profile-restore" && command != "firmware" && command != "zero" && command != "backup" && command != "restore" && command != "assign" && command != "assign-batch" && command != "settings-read" && command != "settings-set" && command != "oled-caps" && command != "oled-status" && command != "oled-frame" && command != "oled-delta" && command != "oled-stream" && command != "ol6-radio-frame" && command != "caps") throw new ArgumentException("Unknown command");
             ushort pid = 0; string restore = null, expectedPath = null;
             string frameFile = null, baseFrameFile = null; byte[] oledFrame = null, oledDelta = null;
             int? assignmentIndex = null; byte? function = null; byte param1 = 0, param2 = 0;
+            List<ButtonAssignment> assignments = null;
             int? requestedProfile=null; bool activeMapping=false; string settingField=null,settingValue=null;
             bool logicalFeatureLength=false;
             string profileRestoreFile=null;
@@ -551,7 +559,7 @@ internal static class G9DeviceProgram {
                 } else if(args[i]=="--expected-path"&&i+1<args.Length&&expectedPath==null) {
                     expectedPath=args[++i];if(expectedPath.Length<20||expectedPath.Length>1024||expectedPath.IndexOfAny(new[]{'"','\r','\n','\0'})>=0)throw new ArgumentException("Invalid expected HID path");
                 } else if (args[i] == "--backup-dir" && i + 1 < args.Length) backupDirectory = Path.GetFullPath(args[++i]);
-                else if(args[i]=="--profile" && i+1<args.Length && (command=="mapping" || command=="assign" || command=="inspect" || command=="backup" || command=="zero" || command=="restore" || command=="settings-read" || command=="settings-set")) {
+                else if(args[i]=="--profile" && i+1<args.Length && (command=="mapping" || command=="assign" || command=="assign-batch" || command=="inspect" || command=="backup" || command=="zero" || command=="restore" || command=="settings-read" || command=="settings-set")) {
                     int parsed; if(requestedProfile.HasValue || !Int32.TryParse(args[++i],NumberStyles.None,CultureInfo.InvariantCulture,out parsed) || parsed<1 || parsed>5)
                         throw new ArgumentException("Profile must be1..5 and appear once"); requestedProfile=parsed;
                 }
@@ -563,6 +571,12 @@ internal static class G9DeviceProgram {
                 else if (command == "assign" && args[i] == "--function" && i + 1 < args.Length) function = HexByte(args[++i]);
                 else if (command == "assign" && args[i] == "--param1" && i + 1 < args.Length) param1 = HexByte(args[++i]);
                 else if (command == "assign" && args[i] == "--param2" && i + 1 < args.Length) param2 = HexByte(args[++i]);
+                else if (command == "assign-batch" && args[i] == "--binding" && i + 1 < args.Length) {
+                    if(assignments==null)assignments=new List<ButtonAssignment>();
+                    var assignment=ParseAssignment(args[++i]);
+                    if(assignments.Exists(entry=>entry.Index==assignment.Index))throw new ArgumentException("Duplicate --binding index");
+                    assignments.Add(assignment);
+                }
                 else if(command=="ol6-radio-frame" && args[i]=="--logical-feature-length" && !logicalFeatureLength) logicalFeatureLength=true;
                 else if ((command == "oled-frame" || command == "oled-delta" || command == "ol6-radio-frame") && args[i] == "--file" && i + 1 < args.Length && frameFile == null) frameFile = Path.GetFullPath(args[++i]);
                 else if (command == "oled-delta" && args[i] == "--base" && i + 1 < args.Length && baseFrameFile == null) baseFrameFile = Path.GetFullPath(args[++i]);
@@ -593,6 +607,7 @@ internal static class G9DeviceProgram {
                 if (oledDelta.Length == 0) { Console.WriteLine("OLED_DELTA_UNCHANGED"); return 0; }
             }
             if (command == "assign") { if (!assignmentIndex.HasValue || !function.HasValue) throw new ArgumentException("Assign requires --index and --function"); BindingCatalog.Validate(function.Value, param1, param2); }
+            if (command == "assign-batch" && (!requestedProfile.HasValue || assignments==null)) throw new ArgumentException("Assign batch requires --profile and at least one --binding");
             if (command == "restore") {
                 if (restore == null) throw new ArgumentException("Restore requires a 59-byte keymap backup");
                 byte[] bytes = File.ReadAllBytes(restore);
@@ -675,6 +690,7 @@ internal static class G9DeviceProgram {
                 if (command == "inspect") { Console.WriteLine("KEYMAP VALIDATED. A physical keypress is a separate check."); return 0; }
                 if (command == "mapping") { PrintMapping(current,selectedProfile); return 0; }
                 byte[] expected = command == "assign" ? BindingCatalog.WithAssignment(current, assignmentIndex.Value, function.Value, param1, param2,selectedProfile) :
+                    command == "assign-batch" ? BindingCatalog.WithAssignments(current, assignments, selectedProfile) :
                     command == "zero" ? BindingCatalog.WithAssignment(current, 3, 0x11, 0, 0x27,selectedProfile) : restored;
                 SaveBackup(current, device.Device.Product, backupDirectory);
                 if (command == "backup") return 0;

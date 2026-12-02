@@ -17,6 +17,11 @@ export interface ButtonMapping {
   param2: number;
   bindingId: string | null;
 }
+export interface AssignmentEdit {
+  actionId: string;
+  param1: number;
+  param2: number;
+}
 export interface SettingField {
   id: string;
   name: string;
@@ -101,6 +106,7 @@ export interface AppState {
   app: { autostart: boolean; resumeOled: boolean; busy: boolean };
   device: {
     connected: boolean;
+    identity?: string;
     connection: "usb" | "radio" | "none";
     name: string;
     firmware: string;

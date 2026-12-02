@@ -164,6 +164,14 @@ export const english: Record<string, string> = {
   "Назначает макрос, который уже находится в памяти. Локальный редактор последовательностей не загружает его в мышь.":
     "Assigns a macro already stored on the mouse. The local sequence editor does not upload it to the device.",
   "Назначение записано и проверено": "Assignment written and verified",
+  "Назначения записаны и проверены": "Assignments written and verified",
+  "Не удалось подтвердить все назначения после записи":
+    "Could not verify all assignments after writing",
+  "Активный профиль": "Active profile",
+  "Профиль {0}": "Profile {0}",
+  "Назначений к записи: {0}": "Pending assignments: {0}",
+  "Не сохранено": "Unsaved",
+  "Сбросить правки": "Discard edits",
   Назначения: "Button assignments",
   "Найти мышь": "Find mouse",
   "Например, работа или игры": "For example, work or gaming",

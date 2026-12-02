@@ -114,9 +114,11 @@ The OLE patch can be reproduced locally with the existing WSL and Python
 research setup. First create the release fixtures with
 `python tools/make_ole_release_recipe.py --fixtures <new-directory>`, then
 pass the three files to `tools/emulate_oled_delta.py --radio-retry`. Run
-`tools/package_embedded_oled.py` on the generated candidate BIN. The recipe
-generator takes the original `Update.exe`, the verified `.exe.disabled`
-candidate and the output path. See the [embedded OLED build prerequisites](EMBEDDED-OLED.md#offline-build-and-checks).
+`tools/package_embedded_oled.py` on the generated candidate BIN. Pass its OLE
+updater and a new output directory to `tools/build_wheel_click_fix.py`. The
+recipe generator takes the original `Update.exe`, the wheel-fixed
+`Update.exe.disabled` and the output path.
+[Embedded OLED build prerequisites](EMBEDDED-OLED.md#offline-build-and-checks)
 
 ### Release OLE verification
 
@@ -128,6 +130,15 @@ returned a matching framebuffer acknowledgement over 2.4 GHz with profile 1
 active. Passive input checks passed 9/9 on each connection. All five profiles
 matched the saved settings and key assignments after restoring the screen-button
 key. This run verified full-frame uploads and input after the upload.
+
+On 2026-12-02, the wheel release update
+(`0e234d78d2905516faba737778116c20fc9dc0d9a02ad6a7516ae86934419528`)
+completed 34/34 USB updater blocks. It passes the pending scroll slot to the
+release handler so the release uses the same assignment as the press. After
+restoring the active key table, all five profiles matched their saved records.
+With both scroll directions mapped to left click, Windows recorded 116 complete
+clicks over USB and 143 over 2.4 GHz with no missing releases. The test measured
+press-to-release intervals in Windows and did not count physical wheel detents.
 
 ### Historical OL4 development procedure
 

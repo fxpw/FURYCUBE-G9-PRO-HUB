@@ -71,6 +71,8 @@ function fixture(): AppState {
     ],
     settings: {
       profile: 1,
+      activeProfile: 1,
+      maxProfiles: 3,
       readAtUtc: "2026-11-16T00:00:00Z",
       fields: [
         {
@@ -192,6 +194,11 @@ async function desktop(page: Page, connection: "usb" | "radio" = "usb") {
   const initial = fixture();
   initial.device.connection = connection;
   await page.addInitScript((initial: AppState) => {
+    const onboard = Array.from({ length: 3 }, (_, i) => ({
+      profile: i + 1,
+      buttons: structuredClone(initial.mapping!.buttons),
+    }));
+    initial.mapping = onboard[0];
     const native = {
       state: initial,
       requests: [] as { id: string; method: string; payload: any }[],
@@ -226,17 +233,19 @@ async function desktop(page: Page, connection: "usb" | "radio" = "usb") {
           native.state.screen.intervalSeconds = request.payload.intervalSeconds;
           native.state.screen.waitForIdle = request.payload.waitForIdle;
         }
-        if (request.method === "device.assign") {
-          const { index, actionId, param1, param2 } = request.payload;
-          const action = native.state.bindingActions.find(
-            (item) => item.id === actionId,
-          )!;
-          Object.assign(native.state.mapping!.buttons[index], {
-            bindingId: actionId,
-            function: action.function,
-            param1,
-            param2,
-          });
+        if (request.method === "device.assignBatch") {
+          for (const { index, actionId, param1, param2 } of request.payload
+            .changes) {
+            const action = native.state.bindingActions.find(
+              (item) => item.id === actionId,
+            )!;
+            Object.assign(native.state.mapping!.buttons[index], {
+              bindingId: actionId,
+              function: action.function,
+              param1,
+              param2,
+            });
+          }
         }
         if (request.method === "device.settings") {
           for (const change of request.payload.changes) {
@@ -244,6 +253,13 @@ async function desktop(page: Page, connection: "usb" | "radio" = "usb") {
               (item) => item.id === change.id,
             );
             if (field) field.value = change.value;
+            if (change.id === "active-profile") {
+              const profile = Number(change.value);
+              native.state.mapping = onboard[profile - 1];
+              native.state.device.profile = profile;
+              native.state.settings!.profile = profile;
+              native.state.settings!.activeProfile = profile;
+            }
           }
           native.state.profileDraft = null;
           native.state.settings!.readAtUtc = new Date().toISOString();
@@ -326,14 +342,11 @@ test("keyboard binding sends exact native action and modifier mask", async ({
   await page.locator(".binding-editor select").first().selectOption("keyboard");
   await page.getByLabel("Левый Ctrl", { exact: true }).check();
   await page.getByRole("button", { name: "Применить", exact: true }).click();
-  const sent = await requests(page, "device.assign");
+  const sent = await requests(page, "device.assignBatch");
   expect(sent).toHaveLength(1);
   expect(sent[0].payload).toEqual({
     profile: 1,
-    index: 3,
-    actionId: "keyboard",
-    param1: 1,
-    param2: 39,
+    changes: [{ index: 3, actionId: "keyboard", param1: 1, param2: 39 }],
     locale: "ru",
   });
   expect(typeof sent[0].id).toBe("string");
@@ -356,23 +369,84 @@ test("radio state updates keep an unsaved binding until Apply", async ({
   await expect(action).toHaveValue("keyboard");
   await expect(key).toHaveValue("4");
   await expect(modifier).toBeChecked();
-  await expect(screenButton).toContainText("Левый клик");
-  expect(await requests(page, "device.assign")).toHaveLength(0);
+  await expect(screenButton).toContainText("Не сохранено");
+  expect(await page.evaluate(() => (window as any).__native.state.mapping.buttons[3].bindingId)).toBe("left");
+  expect(await requests(page, "device.assignBatch")).toHaveLength(0);
 
   await page.getByRole("button", { name: "Применить", exact: true }).click();
   await expect(screenButton).toContainText("Одиночная клавиша или сочетание");
   await page.evaluate(() => (window as any).__pushState());
   await expect(key).toHaveValue("4");
   await expect(modifier).toBeChecked();
-  const sent = await requests(page, "device.assign");
+  const sent = await requests(page, "device.assignBatch");
   expect(sent).toHaveLength(1);
   expect(sent[0].payload).toMatchObject({
     profile: 1,
-    index: 3,
-    actionId: "keyboard",
-    param1: 1,
-    param2: 4,
+    changes: [{ index: 3, actionId: "keyboard", param1: 1, param2: 4 }],
   });
+});
+
+test("switching onboard profiles preserves drafts and applies only the active batch", async ({
+  page,
+}) => {
+  await desktop(page, "radio");
+  await page.evaluate(() => {
+    const browser = window as any;
+    browser.__native.state.settings.fields.push({
+      id: "active-profile",
+      value: "1",
+      canWrite: true,
+    });
+    browser.__pushState();
+  });
+  const profile = page.getByRole("combobox", { name: "Активный профиль", exact: true });
+  const action = page.locator(".binding-editor select").first();
+  const apply = page.getByRole("button", { name: "Применить", exact: true });
+  await page
+    .getByRole("button", { name: "Выбрать кнопку 6", exact: true })
+    .click();
+  await action.selectOption("keyboard");
+  await page
+    .getByRole("button", { name: "Выбрать кнопку 4", exact: true })
+    .click();
+  await action.selectOption("macro");
+  await page
+    .getByRole("button", { name: "Выбрать кнопку 5", exact: true })
+    .click();
+  await action.selectOption("keyboard");
+  await page.locator(".binding-editor select").nth(1).selectOption("4");
+  await expect(page.getByText("Назначений к записи: 3")).toBeVisible();
+
+  await profile.selectOption("2");
+  await expect(profile).toHaveValue("2");
+  await expect(apply).toBeDisabled();
+  await expect(action).toHaveValue("left");
+  await action.selectOption("macro");
+
+  await profile.selectOption("1");
+  await expect(page.getByText("Назначений к записи: 3")).toBeVisible();
+  await expect(action).toHaveValue("keyboard");
+  await apply.click();
+  await expect(page.getByText("Назначений к записи: 0")).toBeVisible();
+  expect(await requests(page, "device.assignBatch")).toMatchObject([
+    {
+      payload: {
+        profile: 1,
+        changes: [
+          { index: 3, actionId: "keyboard", param1: 0, param2: 39 },
+          { index: 6, actionId: "keyboard", param1: 0, param2: 4 },
+          { index: 7, actionId: "macro", param1: 0, param2: 13 },
+        ],
+      },
+    },
+  ]);
+
+  await profile.selectOption("2");
+  await expect(page.getByText("Назначений к записи: 1")).toBeVisible();
+  await expect(action).toHaveValue("macro");
+  await page.getByRole("button", { name: "Сбросить правки" }).click();
+  await expect(action).toHaveValue("left");
+  await expect(apply).toBeDisabled();
 });
 
 test("identical native pushes preserve pending setting edits; apply uses readback profile", async ({

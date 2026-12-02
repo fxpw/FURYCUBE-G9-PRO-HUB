@@ -39,6 +39,13 @@ internal static class BindingTests {
         Reject(delegate { BindingCatalog.WithAssignment(original, 0, 17, 0, 0x27); }, "cannot remove the only physical Left click");
         byte[] alternate = BindingCatalog.WithAssignment(original, 6, 2, 0, 0);
         BindingCatalog.WithAssignment(alternate, 0, 17, 0, 0x27); count++;
+        var edits = new[] { new ButtonAssignment(0, 17, 0, 0x27), new ButtonAssignment(6, 2, 0, 0), new ButtonAssignment(17, 10, 0, 0) };
+        byte[] batch = BindingCatalog.WithAssignments(original, edits, 1);
+        byte[] bySlot = BindingCatalog.WithAssignment(BindingCatalog.WithAssignment(alternate, 0, 17, 0, 0x27), 17, 10, 0, 0);
+        Check(BitConverter.ToString(batch) == BitConverter.ToString(bySlot), "batch changes only targeted slots and checks left-click after all changes");
+        Reject(delegate { BindingCatalog.WithAssignments(original, new[] { edits[0], edits[0] }, 1); }, "duplicate batch slot");
+        Reject(delegate { BindingCatalog.WithAssignments(original, new[] { edits[0], edits[2] }, 1); }, "batch cannot remove every physical left click");
+        Reject(delegate { BindingCatalog.WithAssignments(original, edits, 2); }, "batch cannot use the keymap from another profile");
         Reject(delegate { BindingCatalog.WithAssignment(original, -1, 2, 0, 0); }, "negative button index");
         Reject(delegate { BindingCatalog.WithAssignment(original, 18, 2, 0, 0); }, "button index overflow");
         Reject(delegate { BindingCatalog.Validate(0xFF, 0, 0); }, "unknown function");

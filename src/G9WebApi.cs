@@ -8,7 +8,7 @@ using Furycube.G9.Bindings;
 
 // Pure bridge boundary: no HID, process, registry or file-write APIs.
 internal static class G9WebApi {
-    static readonly HashSet<string> Methods=new HashSet<string>(new[]{"app.state","app.preferences","app.exit","device.scan","device.assign","device.settings","screen.update","screen.chooseImage","screen.open","screen.save","screen.exportPng","screen.upload","screen.live","screen.schedule","macros.save","macros.delete","macros.import","macros.export","profiles.save","profiles.open","profiles.rename","profiles.delete","profiles.import","profiles.export"},StringComparer.Ordinal);
+    static readonly HashSet<string> Methods=new HashSet<string>(new[]{"app.state","app.preferences","app.exit","device.scan","device.assign","device.assignBatch","device.settings","screen.update","screen.chooseImage","screen.open","screen.save","screen.exportPng","screen.upload","screen.live","screen.schedule","macros.save","macros.delete","macros.import","macros.export","profiles.save","profiles.open","profiles.rename","profiles.delete","profiles.import","profiles.export"},StringComparer.Ordinal);
     internal sealed class Request {internal string Id,Method;internal Dictionary<string,object> Payload;}
     internal static JavaScriptSerializer Json() {return new JavaScriptSerializer{MaxJsonLength=4194304,RecursionLimit=40};}
     internal static bool TrustedOrigin(string source) {Uri uri;return Uri.TryCreate(source,UriKind.Absolute,out uri)&&uri.Scheme=="https"&&uri.Host=="g9.local"&&uri.IsDefaultPort&&String.IsNullOrEmpty(uri.UserInfo);}
@@ -43,14 +43,34 @@ internal static class G9WebApi {
         if(path.IndexOf(expected,StringComparison.OrdinalIgnoreCase)<0||path.IndexOf('\n')>=0)throw new InvalidDataException("Подключение мыши неоднозначно.");
         return " --pid "+(wired?"2148":"fa60")+" --expected-path "+Quote(path);
     }
-    internal static string Assign(Dictionary<string,object> payload) {
-        int profile=Number(payload,"profile",1,5),index=Number(payload,"index",0,17);
-        string id=Text(payload,"actionId",80);BindingAction action=null;
-        foreach(var item in BindingCatalog.Actions)if(item.Id==id)action=item;
+    static ButtonAssignment ParseAssignment(Dictionary<string,object> payload) {
+        int index=Number(payload,"index",0,BindingCatalog.Buttons.Count-1);
+        BindingAction action=BindingCatalog.Find(Text(payload,"actionId",80));
         if(action==null)throw new InvalidDataException("Неизвестное назначение.");
         byte p1=(byte)(payload.ContainsKey("param1")?Number(payload,"param1",0,255):action.DefaultParam1),p2=(byte)(payload.ContainsKey("param2")?Number(payload,"param2",0,255):action.DefaultParam2);
-        BindingCatalog.Validate(action.Function,p1,p2);
-        return "assign --profile "+profile+" --index "+index+" --function "+action.Function.ToString("x2")+" --param1 "+p1.ToString("x2")+" --param2 "+p2.ToString("x2");
+        return new ButtonAssignment(index,action.Function,p1,p2);
+    }
+    internal static string Assign(Dictionary<string,object> payload) {
+        int profile=Number(payload,"profile",1,5);
+        var binding=ParseAssignment(payload);
+        return "assign --profile "+profile+" --index "+binding.Index+" --function "+binding.Function.ToString("x2")+" --param1 "+binding.Param1.ToString("x2")+" --param2 "+binding.Param2.ToString("x2");
+    }
+    internal static string AssignBatch(Dictionary<string,object> payload) {
+        int profile=Number(payload,"profile",1,5);
+        object raw;
+        if(!payload.TryGetValue("changes",out raw))throw new InvalidDataException("Выберите изменённые назначения.");
+        var changes=raw as object[];
+        if(changes==null||changes.Length<1||changes.Length>BindingCatalog.Buttons.Count)throw new InvalidDataException("Неверное количество назначений.");
+        var seen=new HashSet<int>();
+        var command=new System.Text.StringBuilder("assign-batch --profile ").Append(profile);
+        foreach(var change in changes) {
+            var entry=change as Dictionary<string,object>;
+            if(entry==null)throw new InvalidDataException("Неверное назначение.");
+            var binding=ParseAssignment(entry);
+            if(!seen.Add(binding.Index))throw new InvalidDataException("Повторное назначение для одной кнопки.");
+            command.AppendFormat(CultureInfo.InvariantCulture," --binding {0}:{1:x2}:{2:x2}:{3:x2}",binding.Index,binding.Function,binding.Param1,binding.Param2);
+        }
+        return command.ToString();
     }
     internal static string Settings(int profile,string id,string value) {
         if(profile<1||profile>5||id==null||!Regex.IsMatch(id,@"\A[a-zA-Z0-9.-]{1,80}\z")||value==null||!Regex.IsMatch(value,@"\A[a-zA-Z0-9.#,-]{1,100}\z"))throw new InvalidDataException("Неверный параметр настроек.");

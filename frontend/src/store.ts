@@ -1,10 +1,13 @@
 import { t } from "./i18n";
 import { computed, reactive, ref } from "vue";
 import { call, isDesktop, onState } from "./bridge";
-import { emptyState, type AppState } from "./types";
+import { emptyState, type AppState, type AssignmentEdit } from "./types";
 export const state = ref<AppState>(emptyState());
 export const working = ref(false);
 export const settingsEdits = reactive<Record<string, string>>({});
+export const assignmentEdits = reactive<
+  Record<string, Record<number, AssignmentEdit>>
+>({});
 export const notification = ref<{ message: string; error: boolean } | null>(
   null,
 );

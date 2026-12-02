@@ -1,15 +1,22 @@
 <script setup lang="ts">
 import { t, actionName, buttonName } from "../i18n";
-import { computed, ref, watch } from "vue";
-import { state, busy, run } from "../store";
+import { computed, ref } from "vue";
+import { state, busy, run, notify, assignmentEdits } from "../store";
 import { isDesktop } from "../bridge";
+import type { AssignmentEdit, ButtonMapping } from "../types";
 import AppIcon from "./AppIcon.vue";
 const selected = ref(0),
-  actionId = ref(""),
-  param1 = ref(0),
-  param2 = ref(0),
   showHidden = ref(false),
   search = ref("");
+const profile = computed(() => state.value.mapping?.profile);
+const maxProfiles = computed(
+  () => state.value.settings?.maxProfiles ?? profile.value ?? 0,
+);
+const scope = computed(
+  () =>
+    `${state.value.device.identity ?? state.value.device.connection}/${profile.value}`,
+);
+const drafts = computed(() => assignmentEdits[scope.value] ?? {});
 const buttons = computed(() =>
   (state.value.mapping?.buttons || []).filter(
     (button) => showHidden.value || button.visible,
@@ -18,9 +25,59 @@ const buttons = computed(() =>
 const button = computed(() =>
   state.value.mapping?.buttons.find((item) => item.index === selected.value),
 );
-const action = computed(() =>
-  state.value.bindingActions.find((item) => item.id === actionId.value),
+function findAction(id: string | null) {
+  return state.value.bindingActions.find((item) => item.id === id);
+}
+function isUnchanged(edit: AssignmentEdit, original: ButtonMapping) {
+  return (
+    findAction(edit.actionId)?.function === original.function &&
+    edit.param1 === original.param1 &&
+    edit.param2 === original.param2
+  );
+}
+const pending = computed(() =>
+  (state.value.mapping?.buttons ?? []).flatMap((item) => {
+    const edit = drafts.value[item.index];
+    return edit && !isUnchanged(edit, item)
+      ? [{ index: item.index, ...edit }]
+      : [];
+  }),
 );
+const binding = computed(
+  () =>
+    button.value &&
+    (drafts.value[button.value.index] ?? {
+      actionId: button.value.bindingId ?? "",
+      param1: button.value.param1,
+      param2: button.value.param2,
+    }),
+);
+function stage(edit: AssignmentEdit) {
+  if (!button.value || busy.value) return;
+  const entries = (assignmentEdits[scope.value] ??= {});
+  if (isUnchanged(edit, button.value)) delete entries[button.value.index];
+  else entries[button.value.index] = edit;
+}
+const actionId = computed({
+  get: () => binding.value?.actionId ?? "",
+  set: (id) => {
+    const action = findAction(id);
+    if (action)
+      stage({
+        actionId: id,
+        param1: action.defaultParam1,
+        param2: action.defaultParam2,
+      });
+  },
+});
+const param1 = computed(() => binding.value?.param1 ?? 0);
+const param2 = computed({
+  get: () => binding.value?.param2 ?? 0,
+  set: (value) => {
+    if (binding.value) stage({ ...binding.value, param2: value });
+  },
+});
+const action = computed(() => findAction(actionId.value));
 const groups = computed(() => [
   ...new Set(state.value.bindingActions.map((item) => item.category)),
 ]);
@@ -34,47 +91,80 @@ const mods = computed(() => [
   t("Правый Alt"),
   t("Правый Win"),
 ]);
+const writable = computed(
+  () =>
+    state.value.device.connected && isDesktop && !!profile.value && !busy.value,
+);
+const canSwitchProfile = computed(
+  () =>
+    writable.value &&
+    maxProfiles.value > 1 &&
+    state.value.settings?.fields.some(
+      (field) => field.id === "active-profile" && field.canWrite,
+    ),
+);
+const isByte = (value: number) =>
+  Number.isInteger(value) && value >= 0 && value <= 255;
 const canApply = computed(
   () =>
-    state.value.device.connected &&
-    isDesktop &&
-    !!action.value &&
-    !busy.value &&
-    (action.value.parameterKind !== "Keyboard" ||
-      param1.value !== 0 ||
-      param2.value !== 0),
+    writable.value &&
+    pending.value.length > 0 &&
+    pending.value.every(({ actionId, param1, param2 }) => {
+      const action = findAction(actionId);
+      return (
+        !!action &&
+        isByte(param1) &&
+        isByte(param2) &&
+        (action.parameterKind !== "Keyboard" || param1 !== 0 || param2 !== 0)
+      );
+    }),
 );
-watch(
-  // The host posts a fresh object every second, even when the binding is unchanged.
-  [
-    selected,
-    () => state.value.device.connection,
-    () => state.value.mapping?.profile,
-    () => button.value?.bindingId,
-    () => button.value?.function,
-    () => button.value?.param1,
-    () => button.value?.param2,
-  ],
-  ([, , , bindingId, , currentParam1, currentParam2]) => {
-    actionId.value = bindingId ?? "";
-    param1.value = currentParam1 ?? 0;
-    param2.value = currentParam2 ?? 0;
-  },
-  { immediate: true },
-);
-function chooseAction() {
-  if (action.value) {
-    param1.value = action.value.defaultParam1;
-    param2.value = action.value.defaultParam2;
+async function switchProfile(event: Event) {
+  const select = event.target as HTMLSelectElement;
+  const next = Number(select.value);
+  select.value = String(profile.value);
+  if (!canSwitchProfile.value || next === profile.value) return;
+  await run(
+    "device.settings",
+    {
+      profile: profile.value,
+      changes: [{ id: "active-profile", value: String(next) }],
+    },
+    t("Настройка профиля применена"),
+  );
+}
+async function apply() {
+  if (!canApply.value) return;
+  const key = scope.value;
+  const changes = pending.value;
+  const result = await run("device.assignBatch", {
+    profile: profile.value,
+    changes,
+  });
+  if (!result) return;
+  if (
+    scope.value !== key ||
+    !changes.every((edit) =>
+      result.mapping?.buttons.some(
+        (item) => item.index === edit.index && isUnchanged(edit, item),
+      ),
+    )
+  ) {
+    notify(t("Не удалось подтвердить все назначения после записи"), true);
+    return;
   }
+  delete assignmentEdits[key];
+  notify(t("Назначения записаны и проверены"));
 }
 function toggleModifier(index: number, enabled: boolean) {
-  param1.value = enabled
+  if (!binding.value) return;
+  const value = enabled
     ? param1.value | (1 << index)
     : param1.value & ~(1 << index);
+  stage({ ...binding.value, param1: value });
 }
 function bindingName(id: string | null) {
-  const found = state.value.bindingActions.find((item) => item.id === id);
+  const found = findAction(id);
   return found ? actionName(found) : t("Неизвестное назначение");
 }
 
@@ -82,10 +172,13 @@ const points = [
   { x: 83, y: 107, index: 0, label: "1" },
   { x: 190, y: 107, index: 1, label: "2" },
   { x: 136, y: 137, index: 2, label: "3" },
-  { x: 45, y: 240, index: 3, label: "4" },
-  { x: 44, y: 191, index: 4, label: "5" },
-  { x: 138, y: 234, index: 5, label: "6" },
+  { x: 45, y: 240, index: 7, label: "4" },
+  { x: 44, y: 191, index: 6, label: "5" },
+  { x: 138, y: 234, index: 3, label: "6" },
 ];
+function buttonNumber(index: number) {
+  return points.find((point) => point.index === index)?.label ?? index + 1;
+}
 </script>
 <template>
   <div class="assignment-layout">
@@ -205,6 +298,18 @@ const points = [
             }}</label
           >
         </div>
+        <label v-if="profile" class="field-label">
+          {{ t("Активный профиль") }}
+          <select
+            :value="profile"
+            :disabled="!canSwitchProfile"
+            @change="switchProfile"
+          >
+            <option v-for="number in maxProfiles" :key="number" :value="number">
+              {{ t("Профиль {0}", number) }}
+            </option>
+          </select>
+        </label>
         <div v-if="!buttons.length" class="empty-state">
           <AppIcon name="mouse" :size="36" />
           <h3>{{ t("Сначала подключите мышь") }}</h3>
@@ -224,9 +329,15 @@ const points = [
             :class="{ selected: selected === item.index }"
             @click="selected = item.index"
           >
-            <span class="button-number">{{ item.index + 1 }}</span><span
+            <span class="button-number">{{
+              buttonNumber(item.index)
+            }}</span><span
               ><strong>{{ buttonName(item) }}</strong
-              ><small>{{ bindingName(item.bindingId) }}</small></span
+              ><small>{{ bindingName(drafts[item.index]?.actionId ?? item.bindingId) }}</small>
+              <small
+                v-if="pending.some((entry) => entry.index === item.index)"
+                >{{ t("Не сохранено") }}</small
+              ></span
             ><AppIcon name="arrow" :size="14" />
           </button>
         </div>
@@ -237,11 +348,11 @@ const points = [
             <span class="eyebrow">{{ t("РЕДАКТИРОВАНИЕ") }}</span>
             <h2>{{ buttonName(button) }}</h2>
           </div>
-          <span class="tag">{{ selected + 1 }}</span>
+          <span class="tag">{{ buttonNumber(selected) }}</span>
         </div>
         <label class="field-label"
           >{{ t("Действие")
-          }}<select v-model="actionId" @change="chooseAction">
+          }}<select v-model="actionId" :disabled="!writable">
             <option disabled value="">{{ t("Выберите действие") }}</option>
             <optgroup v-for="group in groups" :key="group" :label="t(group)">
               <option
@@ -262,7 +373,7 @@ const points = [
             }}<input
               v-model="search"
               :placeholder="t('Поиск клавиши…')"
-            /><select v-model="param2">
+            /><select v-model="param2" :disabled="!writable">
               <option :value="0">{{ t("Только модификаторы") }}</option>
               <option
                 v-for="key in state.keyboardKeys.filter((k) =>
@@ -284,6 +395,7 @@ const points = [
                 class="checkbox"
                 ><input
                   type="checkbox"
+                  :disabled="!writable"
                   :checked="Boolean(param1 & (1 << index))"
                   @change="
                     toggleModifier(
@@ -298,7 +410,7 @@ const points = [
         >
         <label v-else-if="action?.parameterKind === 'Macro'" class="field-label"
           >{{ t("Уже записанный слот в мыши")
-          }}<select v-model="param2">
+          }}<select v-model="param2" :disabled="!writable">
             <option v-for="slot in 32" :key="slot" :value="slot">
               {{ t("Слот") }} {{ slot
               }}{{ slot === 13 ? t("· штатный для кнопки-экрана") : "" }}
@@ -313,7 +425,7 @@ const points = [
           v-else-if="action?.parameterKind === 'Sniper'"
           class="field-label"
           >{{ t("Уровень DPI при удержании")
-          }}<select v-model="param2">
+          }}<select v-model="param2" :disabled="!writable">
             <option v-for="stage in 8" :key="stage" :value="stage">
               {{ t("Уровень") }} {{ stage }}
             </option>
@@ -321,29 +433,26 @@ const points = [
         >
         <label v-else-if="action?.parameterKind === 'Fire'" class="field-label"
           >{{ t("Параметр скоростного клика")
-          }}<input v-model.number="param2" type="number" min="0" max="255"
+          }}<input
+            v-model.number="param2"
+            type="number"
+            min="0"
+            max="255"
+            :disabled="!writable"
         /></label>
         <div class="action-bar">
-          <span class="hint"
-            >{{ t("Запись в профиль") }}
-            {{ state.mapping?.profile || state.device.profile }}</span
-          ><button
-            class="button primary"
-            :disabled="!canApply"
-            @click="
-              run(
-                'device.assign',
-                {
-                  profile: state.mapping?.profile || state.device.profile,
-                  index: selected,
-                  actionId,
-                  param1,
-                  param2,
-                },
-                t('Назначение записано и проверено'),
-              )
-            "
+          <span class="hint" aria-live="polite">{{
+            t("Назначений к записи: {0}", pending.length)
+          }}</span>
+          <button
+            v-if="pending.length"
+            class="button"
+            :disabled="!writable"
+            @click="delete assignmentEdits[scope]"
           >
+            {{ t("Сбросить правки") }}
+          </button>
+          <button class="button primary" :disabled="!canApply" @click="apply">
             <AppIcon name="check" :size="16" />{{ t("Применить") }}
           </button>
         </div>

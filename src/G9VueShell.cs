@@ -83,7 +83,7 @@ internal sealed partial class G9Hub {
         if(latestMapping!=null)foreach(var row in latestMapping.buttons){var definition=BindingCatalog.Buttons.FirstOrDefault(x=>x.Index==row.index);var action=BindingCatalog.Resolve((byte)row.function,(byte)row.param1,(byte)row.param2);buttons.Add(new{index=row.index,function=row.function,param1=row.param1,param2=row.param2,name=definition==null?"":definition.Name,physicalLabel=definition==null?"":definition.PhysicalLabel,visible=definition!=null&&definition.IsVisible,bindingId=action==null?null:action.Id});}
         return new {
             app=new{autostart=autoStart.Checked,resumeOled=resumeOled.Checked,busy=vueBusy||!startupScanComplete,status=startupStatus.Text},
-            device=new{connected=!String.IsNullOrEmpty(identity),connection=String.IsNullOrEmpty(identity)?"none":wired?"usb":"radio",name="FURYCUBE G9 PRO",firmware=vueFirmwareGeneration==deviceGeneration?vueFirmware:null,profile=latestMapping==null?(int?)null:latestMapping.profile,settingsAvailable=latestSettings!=null,error=latestScanFailure,lastReadAt=latestSettings==null?null:latestSettings.readAtUtc},
+            device=new{connected=!String.IsNullOrEmpty(identity),identity=identity,connection=String.IsNullOrEmpty(identity)?"none":wired?"usb":"radio",name="FURYCUBE G9 PRO",firmware=vueFirmwareGeneration==deviceGeneration?vueFirmware:null,profile=latestMapping==null?(int?)null:latestMapping.profile,settingsAvailable=latestSettings!=null,error=latestScanFailure,lastReadAt=latestSettings==null?null:latestSettings.readAtUtc},
             mapping=latestMapping==null?null:new{profile=latestMapping.profile,keymapHex=latestMapping.keymapHex,buttons=buttons},settings=settings,
             bindingActions=BindingCatalog.Actions.Select(x=>new{id=x.Id,name=x.Name,category=x.Category,function=x.Function,defaultParam1=x.DefaultParam1,defaultParam2=x.DefaultParam2,parameterKind=x.ParameterKind.ToString()}).ToArray(),
             keyboardKeys=BindingCatalog.KeyboardKeys.Select(x=>new{name=x.Name,usage=x.Usage}).ToArray(),
@@ -149,12 +149,13 @@ internal sealed partial class G9Hub {
             }
             return VueState();
         }
-        if(method=="device.assign"||method=="device.settings"){
+        if(method=="device.assign"||method=="device.assignBatch"||method=="device.settings"){
             if(latestDeviceRead==null||latestMapping==null)throw new InvalidOperationException("Сначала прочитайте подключённую мышь.");
             int generation=deviceGeneration,profile=G9WebApi.Number(payload,"profile",1,5);if(profile!=latestMapping.profile)throw new InvalidOperationException("Активный профиль изменился; перечитайте мышь.");
             string suffix=G9WebApi.DeviceSuffix(latestDeviceRead.Wired,targetTracker.Current);screenEditor.StopLive();
             try{
                 if(method=="device.assign")await VueProtocol(G9WebApi.Assign(payload)+suffix,generation);
+                else if(method=="device.assignBatch")await VueProtocol(G9WebApi.AssignBatch(payload)+suffix,generation);
                 else{
                     if(latestSettings==null)throw new InvalidOperationException("Сначала прочитайте настройки подключённой мыши.");
                     object changesValue;object[] changes;bool transferKeys=payload.ContainsKey("includeButtons")&&G9WebApi.Flag(payload,"includeButtons");if(!payload.TryGetValue("changes",out changesValue)||(changes=changesValue as object[])==null||changes.Length>40||(changes.Length<1&&!transferKeys))throw new InvalidDataException("Выберите изменённые настройки.");
