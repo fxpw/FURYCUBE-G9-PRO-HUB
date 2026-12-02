@@ -16,18 +16,20 @@ function fixture(): AppState {
     },
     mapping: {
       profile: 1,
-      buttons: Array.from({ length: 6 }, (_, i) => ({
+      buttons: Array.from({ length: 8 }, (_, i) => ({
         index: i,
         name: `Кнопка ${i + 1}`,
         physicalLabel: [
           "Левая кнопка",
           "Правая кнопка",
           "Колёсико",
-          "Вперёд",
-          "Назад",
           "Кнопка-экран",
+          "Скрытый слот DPI",
+          "Скрытый слот режима",
+          "Назад",
+          "Вперёд",
         ][i],
-        visible: true,
+        visible: i !== 4 && i !== 5,
         function: 2,
         param1: 0,
         param2: 0,
@@ -186,7 +188,9 @@ function fixture(): AppState {
   };
 }
 
-async function desktop(page: Page) {
+async function desktop(page: Page, connection: "usb" | "radio" = "usb") {
+  const initial = fixture();
+  initial.device.connection = connection;
   await page.addInitScript((initial: AppState) => {
     const native = {
       state: initial,
@@ -222,6 +226,18 @@ async function desktop(page: Page) {
           native.state.screen.intervalSeconds = request.payload.intervalSeconds;
           native.state.screen.waitForIdle = request.payload.waitForIdle;
         }
+        if (request.method === "device.assign") {
+          const { index, actionId, param1, param2 } = request.payload;
+          const action = native.state.bindingActions.find(
+            (item) => item.id === actionId,
+          )!;
+          Object.assign(native.state.mapping!.buttons[index], {
+            bindingId: actionId,
+            function: action.function,
+            param1,
+            param2,
+          });
+        }
         if (request.method === "device.settings") {
           for (const change of request.payload.changes) {
             const field = native.state.settings!.fields.find(
@@ -254,9 +270,11 @@ async function desktop(page: Page) {
       configurable: true,
       value: { webview },
     });
-  }, fixture());
+  }, initial);
   await page.goto("/");
-  await expect(page.locator(".device-status")).toContainText("USB");
+  await expect(page.locator(".device-status")).toContainText(
+    connection === "usb" ? "USB" : "2.4 ГГц",
+  );
 }
 async function requests(page: Page, method: string) {
   return page.evaluate(
@@ -312,13 +330,49 @@ test("keyboard binding sends exact native action and modifier mask", async ({
   expect(sent).toHaveLength(1);
   expect(sent[0].payload).toEqual({
     profile: 1,
-    index: 5,
+    index: 3,
     actionId: "keyboard",
     param1: 1,
     param2: 39,
     locale: "ru",
   });
   expect(typeof sent[0].id).toBe("string");
+});
+
+test("radio state updates keep an unsaved binding until Apply", async ({
+  page,
+}) => {
+  await desktop(page, "radio");
+  const screenButton = page.getByRole("button", { name: /Кнопка-экран/ });
+  const action = page.locator(".binding-editor select").first();
+  const key = page.locator(".binding-editor select").nth(1);
+  const modifier = page.getByLabel("Левый Ctrl", { exact: true });
+  await screenButton.click();
+  await action.selectOption("keyboard");
+  await key.selectOption("4");
+  await modifier.check();
+
+  await page.evaluate(() => (window as any).__pushState());
+  await expect(action).toHaveValue("keyboard");
+  await expect(key).toHaveValue("4");
+  await expect(modifier).toBeChecked();
+  await expect(screenButton).toContainText("Левый клик");
+  expect(await requests(page, "device.assign")).toHaveLength(0);
+
+  await page.getByRole("button", { name: "Применить", exact: true }).click();
+  await expect(screenButton).toContainText("Одиночная клавиша или сочетание");
+  await page.evaluate(() => (window as any).__pushState());
+  await expect(key).toHaveValue("4");
+  await expect(modifier).toBeChecked();
+  const sent = await requests(page, "device.assign");
+  expect(sent).toHaveLength(1);
+  expect(sent[0].payload).toMatchObject({
+    profile: 1,
+    index: 3,
+    actionId: "keyboard",
+    param1: 1,
+    param2: 4,
+  });
 });
 
 test("identical native pushes preserve pending setting edits; apply uses readback profile", async ({

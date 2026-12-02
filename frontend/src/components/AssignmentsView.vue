@@ -45,12 +45,20 @@ const canApply = computed(
       param2.value !== 0),
 );
 watch(
-  [button, () => state.value.mapping],
-  () => {
-    const current = button.value;
-    actionId.value = current?.bindingId || "";
-    param1.value = current?.param1 || 0;
-    param2.value = current?.param2 || 0;
+  // The host posts a fresh object every second, even when the binding is unchanged.
+  [
+    selected,
+    () => state.value.device.connection,
+    () => state.value.mapping?.profile,
+    () => button.value?.bindingId,
+    () => button.value?.function,
+    () => button.value?.param1,
+    () => button.value?.param2,
+  ],
+  ([, , , bindingId, , currentParam1, currentParam2]) => {
+    actionId.value = bindingId ?? "";
+    param1.value = currentParam1 ?? 0;
+    param2.value = currentParam2 ?? 0;
   },
   { immediate: true },
 );
